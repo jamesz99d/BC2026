@@ -1,0 +1,6 @@
+{
+  "vosk_model_path": "models/vosk-model-small-en-us-0.15",
+  "picovoice_access_key": "PUT-YOUR-KEY-HERE-IN-YOUR-LOCAL-COPY-ONLY",
+  "wake_keyword": "porcupine",
+  "wake_keyword_path": null
+}
