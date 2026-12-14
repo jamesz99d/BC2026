@@ -16,6 +16,7 @@ import org.vosk.android.StorageService
  */
 class VoiceEngine(
     private val ctx: Context,
+    private val accessKey: () -> String,
     private val onStatus: (String) -> Unit,
     private val onCommand: (String) -> Unit,
 ) {
@@ -35,7 +36,7 @@ class VoiceEngine(
         stopCommand()
         if (porcupine == null) {
             porcupine = PorcupineManager.Builder()
-                .setAccessKey(BuildConfig.PICOVOICE_KEY)
+                .setAccessKey(accessKey())
                 // Built-in keyword for the demo; a custom "Hey Ledger" .ppn can replace it via setKeywordPath().
                 .setKeyword(Porcupine.BuiltInKeyword.COMPUTER)
                 .build(ctx) { _ -> ctx.mainExecutor.execute { onWake() } }

@@ -4,12 +4,18 @@ Offline Android app: say the wake word, speak a command, and it edits a CSV file
 Every edit is saved right away and the previous version is kept for undo and restore.
 No INTERNET permission is requested, so audio and files stay on the device.
 
-## Build
+## Get the APK (no setup)
+Every push to `main` builds a debug APK in GitHub Actions. Open the repo's Actions tab, pick the latest
+"Build Android APK" run, download `voice-editor-apk`, and install `app-arm64-v8a-debug.apk`
+(or `armeabi-v7a` on older devices). In the app, tap **Key** and paste your Picovoice AccessKey;
+it is stored only on the device.
+
+## Build locally
 1. Open this folder in Android Studio (JDK 17, Android SDK 34).
 2. Speech model: download `vosk-model-small-en-us-0.15` from https://alphacephei.com/vosk/models,
    unzip it to `app/src/main/assets/model-en-us/`, and add a file named `uuid` in that folder
    containing any text (e.g. `en-us-0.15`). Vosk uses it to know when to re-unpack the model.
-3. Picovoice key: sign up at https://console.picovoice.ai, then add this line to `local.properties`
+3. Picovoice key (optional, you can also enter it in the app): sign up at https://console.picovoice.ai, then add this line to `local.properties`
    (that file is git-ignored, so never share it):
    `picovoice.accessKey=YOUR_KEY`
 4. Run on the device. Copy `sample-inventory.csv` to the device to try it.

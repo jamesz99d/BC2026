@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.text.InputType
 import android.widget.*
 
 /**
@@ -43,6 +44,7 @@ class MainActivity : Activity() {
             addView(button("Speak now") { if (ready()) voice?.listenNow() })
             addView(button("Undo") { show(engine?.execute(Command.Undo, "[button] undo")) })
             addView(button("History") { showHistory() })
+            addView(button("Key") { askForKey() })
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(32, 32, 32, 32)
@@ -55,7 +57,7 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
 
-        voice = VoiceEngine(this, onStatus = { s -> runOnUiThread { status.text = s } },
+        voice = VoiceEngine(this, accessKey = { picovoiceKey() }, onStatus = { s -> runOnUiThread { status.text = s } },
             onCommand = { said -> runOnUiThread { handleSpeech(said) } })
         voice!!.init { modelReady = true; runOnUiThread { status.text = "Ready. Open a CSV file." } }
     }
@@ -82,7 +84,7 @@ class MainActivity : Activity() {
     private fun ready(): Boolean {
         if (engine == null) { status.text = "Open a CSV file first."; return false }
         if (!modelReady) { status.text = "Speech model still loading…"; return false }
-        if (BuildConfig.PICOVOICE_KEY.isEmpty()) { status.text = "Missing Picovoice key (see README)."; return false }
+        if (picovoiceKey().isEmpty()) { status.text = "Tap Key and enter your Picovoice AccessKey."; return false }
         return true
     }
 
@@ -114,6 +116,23 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Restore a version").setItems(labels) { _, i ->
             if (i < versions.size) show(e.restore(versions[i]))
         }.setNegativeButton("Close", null).show()
+    }
+
+    /** Key entered in the app (stored in app-private prefs) wins over a build-time key. */
+    private fun picovoiceKey(): String =
+        getSharedPreferences("settings", MODE_PRIVATE).getString("picovoiceKey", null)?.takeIf { it.isNotBlank() }
+            ?: BuildConfig.PICOVOICE_KEY
+
+    private fun askForKey() {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = "Picovoice AccessKey"
+        }
+        AlertDialog.Builder(this).setTitle("Picovoice AccessKey").setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                getSharedPreferences("settings", MODE_PRIVATE).edit().putString("picovoiceKey", input.text.toString().trim()).apply()
+                status.text = "Key saved on this device."
+            }.setNegativeButton("Cancel", null).show()
     }
 
     // Pause the mic whenever the app is not on screen (battery + privacy).
