@@ -6,7 +6,10 @@ import sys
 from pathlib import Path
 
 from .engine import EditEngine
+from .llm import GeminiParser
 from .parser import parse
+
+LLM = None  # set in main() when a Gemini key is configured
 
 HELP = """Commands: set <item> [<column>] to <value> | increase/decrease <item> by <n>
           add item <item> [with <n>] | delete item <item> (then confirm/cancel) | undo
@@ -16,6 +19,8 @@ Typed extras: 'show' prints the file, 'log' prints history, 'quit' exits."""
 def load_config() -> dict:
     p = Path(os.environ.get("VOICE_EDITOR_CONFIG", Path.home() / ".voice-editor" / "config.json"))
     cfg = json.loads(p.read_text()) if p.exists() else {}
+    if os.environ.get("GEMINI_API_KEY"):
+        cfg["gemini_api_key"] = os.environ["GEMINI_API_KEY"]
     if os.environ.get("PICOVOICE_ACCESS_KEY"):
         cfg["picovoice_access_key"] = os.environ["PICOVOICE_ACCESS_KEY"]
     return cfg
@@ -37,7 +42,13 @@ def handle(engine, text) -> bool:
     elif t == "help":
         print(HELP)
     else:
-        cmd = parse(text, engine.doc.header)
+        cmd = parse(text, engine.doc.header)          # exact commands: offline
+        if cmd is None and LLM is not None:              # anything else: Gemini (text only)
+            try:
+                cmd = LLM.parse(text, engine.doc)
+            except Exception as e:  # network down, bad key, quota...
+                print(f"  !! Online parser unavailable ({str(e)[:80]}). Nothing changed.")
+                return True
         if cmd is None:
             print(f'  ? Not understood: "{text}" (nothing changed)')
         else:
@@ -52,6 +63,13 @@ def main(argv=None):
     ap.add_argument("--mode", choices=["text", "ptt", "wake"], default="text")
     a = ap.parse_args(argv)
     engine = EditEngine(a.file)
+    cfg = load_config()
+    global LLM
+    if cfg.get("gemini_api_key"):
+        LLM = GeminiParser(cfg["gemini_api_key"], cfg.get("gemini_model", "gemini-3.5-flash-lite"))
+        print("Natural phrasing ON (Gemini). Sends sentence + column/item names, never audio.")
+    else:
+        print("Natural phrasing OFF (set GEMINI_API_KEY to enable). Exact commands only.")
     print(HELP)
     show(engine)
     if a.mode == "text":
@@ -64,7 +82,6 @@ def main(argv=None):
                 break
         return
 
-    cfg = load_config()
     from .voice import Listener, WakeWord
     model = cfg.get("vosk_model_path")
     if not model or not Path(model).exists():

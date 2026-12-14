@@ -48,3 +48,10 @@ and set `wake_keyword_path`. Typed extras: `show`, `log`, `quit`.
 
 Microphone capture, Vosk recognition accuracy and Porcupine detection have not been run: the build machine has no
 microphone. Please report what you hear back in `heard: "..."` lines.
+
+## Natural phrasing (Gemini, optional)
+Set your key in your shell (never commit it): `export GEMINI_API_KEY=...` (Windows: `set GEMINI_API_KEY=...`),
+or put `gemini_api_key` in `~/.voice-editor/config.json`. Then phrases like "I took 3 books", "3 books out" or
+"we got 10 more tomatoes" work in every mode, including typed text mode. Exact commands still run offline first.
+**What is sent:** the sentence, column names and item names. Never audio or other cell values.
+The model's answer is checked against the real file; unclear requests change nothing.
