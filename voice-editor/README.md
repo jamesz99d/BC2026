@@ -7,8 +7,8 @@ No INTERNET permission is requested, so audio and files stay on the device.
 ## Get the APK (no setup)
 Every push to `main` builds a debug APK in GitHub Actions. Open the repo's Actions tab, pick the latest
 "Build Android APK" run, download `voice-editor-apk`, and install `app-arm64-v8a-debug.apk`
-(or `armeabi-v7a` on older devices). In the app, tap **Key** and paste your Picovoice AccessKey;
-it is stored only on the device.
+(or `armeabi-v7a` on older devices). In the app, tap **Keys** and paste your Picovoice AccessKey and (optional) Gemini API key;
+they are stored only on the device.
 
 ## Build locally
 1. Open this folder in Android Studio (JDK 17, Android SDK 34).
@@ -31,6 +31,13 @@ it is stored only on the device.
 | undo | Revert the last change |
 
 Unrecognized speech never changes the file. The History button restores any earlier version.
+
+## Natural phrasing (Gemini)
+With a Gemini API key set, anything that isn't an exact command is sent to Gemini (`gemini-3.5-flash-lite`),
+so "I took 3 books", "3 books out" or "we got 10 more tomatoes" work. The answer is checked against the real
+file before editing, and unclear requests change nothing.
+**What leaves the device:** the transcribed sentence, column names and item names. Never audio or other cells.
+Exact commands, and everything when no key is set or the network is down, stay offline.
 
 ## Known limits
 - Built-in wake word "Computer". A custom "Hey Ledger" needs a .ppn file from the Picovoice console.

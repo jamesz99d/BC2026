@@ -44,7 +44,7 @@ class MainActivity : Activity() {
             addView(button("Speak now") { if (ready()) voice?.listenNow() })
             addView(button("Undo") { show(engine?.execute(Command.Undo, "[button] undo")) })
             addView(button("History") { showHistory() })
-            addView(button("Key") { askForKey() })
+            addView(button("Keys") { askForKey() })
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(32, 32, 32, 32)
@@ -62,11 +62,24 @@ class MainActivity : Activity() {
         voice!!.init { modelReady = true; runOnUiThread { status.text = "Ready. Open a CSV file." } }
     }
 
+    /** Exact commands are handled offline; anything else goes to Gemini (text only), if a key is set. */
     private fun handleSpeech(said: String) {
         val e = engine ?: return
-        val cmd = CommandParser.parse(said, e.doc.header)
-        if (cmd == null) { lastEdit.text = "Didn't understand: \"$said\" (no change made)"; return }
-        show(e.execute(cmd, said))
+        CommandParser.parse(said, e.doc.header)?.let { show(e.execute(it, said)); return }
+        val key = pref("geminiKey")
+        if (key.isEmpty()) { lastEdit.text = "Didn't understand: \"$said\" (no change made)"; return }
+        lastEdit.text = "Thinking about: \"$said\"…"
+        Thread {
+            val result = try { Result.success(LlmParser(key).parse(said, e.doc)) } catch (ex: Exception) { Result.failure(ex) }
+            runOnUiThread {
+                val cmd = result.getOrNull()
+                when {
+                    result.isFailure -> lastEdit.text = "Online parser unavailable (${result.exceptionOrNull()?.message?.take(80)}). No change made."
+                    cmd == null -> lastEdit.text = "Didn't understand: \"$said\" (no change made)"
+                    else -> show(e.execute(cmd, said))
+                }
+            }
+        }.start()
     }
 
     private fun show(r: EditResult?) {
@@ -118,20 +131,29 @@ class MainActivity : Activity() {
         }.setNegativeButton("Close", null).show()
     }
 
-    /** Key entered in the app (stored in app-private prefs) wins over a build-time key. */
-    private fun picovoiceKey(): String =
-        getSharedPreferences("settings", MODE_PRIVATE).getString("picovoiceKey", null)?.takeIf { it.isNotBlank() }
-            ?: BuildConfig.PICOVOICE_KEY
+    private fun pref(name: String): String =
+        getSharedPreferences("settings", MODE_PRIVATE).getString(name, null)?.trim() ?: ""
 
+    /** Key entered in the app (stored in app-private prefs) wins over a build-time key. */
+    private fun picovoiceKey(): String = pref("picovoiceKey").ifEmpty { BuildConfig.PICOVOICE_KEY }
+
+    /** Both keys are stored only in app-private storage on this device. Leave a field blank to keep it. */
     private fun askForKey() {
-        val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            hint = "Picovoice AccessKey"
+        fun field(hint: String) = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; this.hint = hint
         }
-        AlertDialog.Builder(this).setTitle("Picovoice AccessKey").setView(input)
+        val pico = field(if (picovoiceKey().isEmpty()) "Picovoice AccessKey" else "Picovoice key (saved)")
+        val gem = field(if (pref("geminiKey").isEmpty()) "Gemini API key (optional)" else "Gemini key (saved)")
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 0, 32, 0); addView(pico); addView(gem) }
+        AlertDialog.Builder(this).setTitle("API keys").setView(box)
             .setPositiveButton("Save") { _, _ ->
-                getSharedPreferences("settings", MODE_PRIVATE).edit().putString("picovoiceKey", input.text.toString().trim()).apply()
-                status.text = "Key saved on this device."
+                val ed = getSharedPreferences("settings", MODE_PRIVATE).edit()
+                pico.text.toString().trim().takeIf { it.isNotEmpty() }?.let { ed.putString("picovoiceKey", it) }
+                gem.text.toString().trim().takeIf { it.isNotEmpty() }?.let { ed.putString("geminiKey", it) }
+                ed.apply(); status.text = "Keys saved on this device."
+            }.setNeutralButton("Clear Gemini key") { _, _ ->
+                getSharedPreferences("settings", MODE_PRIVATE).edit().remove("geminiKey").apply()
+                status.text = "Gemini key removed. Offline commands only."
             }.setNegativeButton("Cancel", null).show()
     }
 
