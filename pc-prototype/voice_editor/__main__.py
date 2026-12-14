@@ -26,6 +26,13 @@ def load_config() -> dict:
     return cfg
 
 
+def save_config(cfg: dict) -> None:
+    """Stored only on this PC, in the user's home folder (never in the repo or the .exe)."""
+    p = Path(os.environ.get("VOICE_EDITOR_CONFIG", Path.home() / ".voice-editor" / "config.json"))
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(cfg, indent=2))
+
+
 def show(engine):
     for r in engine.doc.rows:
         print("  " + " | ".join(r))
@@ -59,11 +66,19 @@ def handle(engine, text) -> bool:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Offline voice CSV editor (PC prototype)")
-    ap.add_argument("file")
+    ap.add_argument("file", nargs="?", help="CSV file (asked for if omitted, e.g. when double-clicking the .exe)")
     ap.add_argument("--mode", choices=["text", "ptt", "wake"], default="text")
     a = ap.parse_args(argv)
+    if not a.file:
+        a.file = input("CSV file to edit (path, or drag the file here): ").strip().strip('"') or "sample-inventory.csv"
     engine = EditEngine(a.file)
     cfg = load_config()
+    if not cfg.get("gemini_api_key") and sys.stdin.isatty():
+        key = input("Gemini API key for natural phrasing (Enter to skip): ").strip()
+        if key:
+            cfg["gemini_api_key"] = key
+            if input("Save it in ~/.voice-editor/config.json for next time? [y/N] ").strip().lower() == "y":
+                save_config(cfg)
     global LLM
     if cfg.get("gemini_api_key"):
         LLM = GeminiParser(cfg["gemini_api_key"], cfg.get("gemini_model", "gemini-3.5-flash-lite"))
