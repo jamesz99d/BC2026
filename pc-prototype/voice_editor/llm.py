@@ -117,3 +117,68 @@ def to_command(j: dict, doc: CsvDocument) -> Optional[Command]:
     if action == "delete_row":
         return DeleteRow(known) if known else None
     return {"undo": Undo, "confirm": Confirm, "cancel": Cancel}.get(action, lambda: None)()
+
+
+# ---------------------------------------------------------------------------
+# Live API models (e.g. "gemini-3.1-flash-live-preview"). These don't support generateContent or
+# structured output, so we open a short WebSocket session and ask the model to call one function,
+# apply_edit, whose arguments are the same fields as SCHEMA. Any audio it produces is ignored.
+# ---------------------------------------------------------------------------
+LIVE_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+LIVE_SYSTEM = ("You are an inventory command parser. For every instruction, call the function apply_edit exactly once "
+               "following the rules in the message. Do not answer in words.")
+
+
+def _ws_connect(url: str, timeout: float):
+    import websocket  # websocket-client; imported lazily so the normal path needs nothing extra
+    return websocket.create_connection(url, timeout=timeout)
+
+
+class GeminiLiveParser:
+    def __init__(self, api_key: str, model: str, connect: Callable = _ws_connect, timeout: float = 15):
+        self.api_key, self.model, self._connect, self.timeout = api_key, model, connect, timeout
+
+    def parse(self, spoken: str, doc: CsvDocument) -> Optional[Command]:
+        # The Live API only accepts the key as a URL parameter; it goes straight to Google over TLS and is not logged here.
+        ws = self._connect(f"{LIVE_URL}?key={self.api_key}", self.timeout)
+        try:
+            ws.send(json.dumps({"setup": {
+                "model": f"models/{self.model}",
+                "generationConfig": {"responseModalities": ["AUDIO"]},
+                "systemInstruction": {"parts": [{"text": LIVE_SYSTEM}]},
+                "tools": [{"functionDeclarations": [{
+                    "name": "apply_edit",
+                    "description": "Apply one edit to the CSV table (or action 'unknown' if unclear).",
+                    "parameters": SCHEMA,
+                }]}],
+            }}))
+            self._wait_for(ws, "setupComplete")
+            ws.send(json.dumps({"realtimeInput": {"text": build_prompt(spoken, doc)}}))
+            while True:
+                msg = self._recv(ws)
+                for call in msg.get("toolCall", {}).get("functionCalls", []):
+                    if call.get("name") == "apply_edit":
+                        return to_command(call.get("args") or {}, doc)
+                if msg.get("serverContent", {}).get("turnComplete"):
+                    return None          # model answered without calling the function: treat as not understood
+        finally:
+            ws.close()
+
+    def _recv(self, ws) -> dict:
+        raw = ws.recv()
+        if not raw:
+            reason = getattr(ws, "close_reason", "") or "connection closed by server"
+            raise GeminiError(f"Live API closed the session: {reason} (check model name and quota)")
+        msg = json.loads(raw)
+        if "error" in msg:
+            raise GeminiError(explain_error(int(msg["error"].get("code", 0)), json.dumps(msg)))
+        return msg
+
+    def _wait_for(self, ws, key: str) -> None:
+        while key not in self._recv(ws):
+            pass
+
+
+def make_parser(api_key: str, model: str):
+    """Live models need the WebSocket parser; everything else uses generateContent."""
+    return GeminiLiveParser(api_key, model) if "live" in model.lower() else GeminiParser(api_key, model)

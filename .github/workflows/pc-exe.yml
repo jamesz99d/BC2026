@@ -30,7 +30,7 @@ jobs:
           path: pc-prototype/gui-screenshot.png
       # No keys are built in: the app asks for them at startup or reads ~/.voice-editor/config.json.
       - name: Build exe
-        run: pyinstaller --onefile --windowed --name VoiceEditor --collect-all vosk --collect-all pvporcupine --hidden-import sounddevice run_voice_editor.py
+        run: pyinstaller --onefile --windowed --name VoiceEditor --collect-all vosk --collect-all pvporcupine --hidden-import sounddevice --hidden-import websocket run_voice_editor.py
       - name: Bundle
         shell: pwsh
         run: |

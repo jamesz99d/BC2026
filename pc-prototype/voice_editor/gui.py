@@ -9,7 +9,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from .__main__ import load_config, save_config
 from .engine import EditEngine
-from .llm import GeminiParser
+from .llm import make_parser
 from .parser import Undo, parse
 
 FONT = ("Segoe UI", 12)
@@ -38,7 +38,7 @@ class App:
         bar = ttk.Frame(root, padding=8)
         bar.pack(fill="x")
         for text, cmd in [("Open CSV", self.open_file), ("Undo", self.undo),
-                          ("History", self.show_history), ("Keys", self.ask_keys)]:
+                          ("History", self.show_history), ("Keys", self.ask_keys), ("Model", self.ask_model)]:
             ttk.Button(bar, text=text, command=cmd).pack(side="left", padx=4)
         self.file_label = ttk.Label(bar, text="No file open")
         self.file_label.pack(side="right")
@@ -66,7 +66,7 @@ class App:
     # ---------- helpers ----------
     def _make_llm(self):
         key = self.cfg.get("gemini_api_key")
-        self.llm = GeminiParser(key, self.cfg.get("gemini_model", "gemini-3.5-flash-lite")) if key else None
+        self.llm = make_parser(key, self.cfg.get("gemini_model", "gemini-3.5-flash-lite")) if key else None
 
     def _update_status(self):
         phr = f"Natural phrasing: ON ({self.llm.model})" if self.llm else "Natural phrasing: OFF (add a Gemini key)"
@@ -178,6 +178,19 @@ class App:
         self._make_llm()
         self._update_status()
         self.say("Key saved." if key.strip() else "Key removed. Exact commands only.")
+
+    def ask_model(self):
+        cur = self.cfg.get("gemini_model", "gemini-3.5-flash-lite")
+        m = simpledialog.askstring("Gemini model", "Model name exactly as in AI Studio, e.g.\n"
+                                   "gemini-3.5-flash-lite  or  gemini-3.1-flash-live-preview (Live models are supported)",
+                                   initialvalue=cur, parent=self.root)
+        if not m or not m.strip():
+            return
+        self.cfg["gemini_model"] = m.strip()
+        save_config(self.cfg)
+        self._make_llm()
+        self._update_status()
+        self.say(f"Model set to {m.strip()}.")
 
     def speak(self):
         model = self.cfg.get("vosk_model_path")

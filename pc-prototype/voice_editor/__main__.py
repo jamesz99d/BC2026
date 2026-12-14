@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from .engine import EditEngine
-from .llm import GeminiParser
+from .llm import make_parser
 from .parser import parse
 
 LLM = None  # set in main() when a Gemini key is configured
@@ -81,7 +81,7 @@ def main(argv=None):
                 save_config(cfg)
     global LLM
     if cfg.get("gemini_api_key"):
-        LLM = GeminiParser(cfg["gemini_api_key"], cfg.get("gemini_model", "gemini-3.5-flash-lite"))
+        LLM = make_parser(cfg["gemini_api_key"], cfg.get("gemini_model", "gemini-3.5-flash-lite"))
         print(f"Natural phrasing ON (Gemini {LLM.model}). Sends sentence + column/item names, never audio.")
     else:
         print("Natural phrasing OFF (set GEMINI_API_KEY to enable). Exact commands only.")

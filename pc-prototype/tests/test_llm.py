@@ -63,3 +63,41 @@ class GeminiParserTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeWS:
+    def __init__(self, replies):
+        self.sent, self.replies, self.closed = [], list(replies), False
+    def send(self, s): self.sent.append(json.loads(s))
+    def recv(self): return json.dumps(self.replies.pop(0)) if self.replies else ""
+    def close(self): self.closed = True
+
+
+class LiveParserTest(unittest.TestCase):
+    def run_live(self, replies):
+        from voice_editor.llm import GeminiLiveParser
+        ws = FakeWS(replies)
+        p = GeminiLiveParser("k", "gemini-3.1-flash-live-preview", connect=lambda url, t: ws)
+        return p.parse("3 books out", DOC), ws
+
+    def test_tool_call_becomes_command(self):
+        cmd, ws = self.run_live([{"setupComplete": {}},
+            {"toolCall": {"functionCalls": [{"name": "apply_edit", "args": {"action": "adjust", "item": "books", "delta": -3}}]}}])
+        self.assertEqual(cmd, Adjust("books", -3.0))
+        self.assertEqual(ws.sent[0]["setup"]["model"], "models/gemini-3.1-flash-live-preview")
+        self.assertIn("3 books out", ws.sent[1]["realtimeInput"]["text"])
+        self.assertTrue(ws.closed)
+
+    def test_no_call_means_not_understood(self):
+        cmd, _ = self.run_live([{"setupComplete": {}}, {"serverContent": {"turnComplete": True}}])
+        self.assertIsNone(cmd)
+
+    def test_closed_socket_raises_readable_error(self):
+        from voice_editor.llm import GeminiError
+        with self.assertRaises(GeminiError):
+            self.run_live([])
+
+    def test_make_parser_picks_live(self):
+        from voice_editor.llm import GeminiLiveParser, make_parser
+        self.assertIsInstance(make_parser("k", "gemini-3.1-flash-live-preview"), GeminiLiveParser)
+        self.assertIsInstance(make_parser("k", "gemini-3.5-flash-lite"), GeminiParser)
