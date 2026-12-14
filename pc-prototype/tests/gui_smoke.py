@@ -18,7 +18,7 @@ assert "→ 5" in app.result["text"] or "-> 5" in app.result["text"], app.result
 assert str(app.table.item(app.table.get_children()[0])["values"][1]) == "5"
 app.handle("I took 3 chicken")  # no key in CI: must refuse politely, not crash
 root.update()
-print("result:", app.result["text"])
+print("result:", ascii(app.result["text"]))
 if len(sys.argv) > 1:
     from PIL import ImageGrab
     root.lift(); root.attributes("-topmost", True); root.update(); root.after(500); root.update()
