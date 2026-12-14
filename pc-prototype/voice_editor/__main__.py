@@ -6,7 +6,10 @@ import sys
 from pathlib import Path
 
 from .engine import EditEngine
+from .llm import make_parser
 from .parser import parse
+
+LLM = None  # set in main() when a Gemini key is configured
 
 HELP = """Commands: set <item> [<column>] to <value> | increase/decrease <item> by <n>
           add item <item> [with <n>] | delete item <item> (then confirm/cancel) | undo
@@ -16,9 +19,18 @@ Typed extras: 'show' prints the file, 'log' prints history, 'quit' exits."""
 def load_config() -> dict:
     p = Path(os.environ.get("VOICE_EDITOR_CONFIG", Path.home() / ".voice-editor" / "config.json"))
     cfg = json.loads(p.read_text()) if p.exists() else {}
+    if os.environ.get("GEMINI_API_KEY"):
+        cfg["gemini_api_key"] = os.environ["GEMINI_API_KEY"]
     if os.environ.get("PICOVOICE_ACCESS_KEY"):
         cfg["picovoice_access_key"] = os.environ["PICOVOICE_ACCESS_KEY"]
     return cfg
+
+
+def save_config(cfg: dict) -> None:
+    """Stored only on this PC, in the user's home folder (never in the repo or the .exe)."""
+    p = Path(os.environ.get("VOICE_EDITOR_CONFIG", Path.home() / ".voice-editor" / "config.json"))
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(cfg, indent=2))
 
 
 def show(engine):
@@ -37,7 +49,13 @@ def handle(engine, text) -> bool:
     elif t == "help":
         print(HELP)
     else:
-        cmd = parse(text, engine.doc.header)
+        cmd = parse(text, engine.doc.header)          # exact commands: offline
+        if cmd is None and LLM is not None:              # anything else: Gemini (text only)
+            try:
+                cmd = LLM.parse(text, engine.doc)
+            except Exception as e:  # network down, bad key, quota...
+                print(f"  !! Online parser unavailable: {e}\n     Nothing changed. Exact commands still work offline.")
+                return True
         if cmd is None:
             print(f'  ? Not understood: "{text}" (nothing changed)')
         else:
@@ -48,10 +66,25 @@ def handle(engine, text) -> bool:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Offline voice CSV editor (PC prototype)")
-    ap.add_argument("file")
+    ap.add_argument("file", nargs="?", help="CSV file (asked for if omitted, e.g. when double-clicking the .exe)")
     ap.add_argument("--mode", choices=["text", "ptt", "wake"], default="text")
     a = ap.parse_args(argv)
+    if not a.file:
+        a.file = input("CSV file to edit (path, or drag the file here): ").strip().strip('"') or "sample-inventory.csv"
     engine = EditEngine(a.file)
+    cfg = load_config()
+    if not cfg.get("gemini_api_key") and sys.stdin.isatty():
+        key = input("Gemini API key for natural phrasing (Enter to skip): ").strip()
+        if key:
+            cfg["gemini_api_key"] = key
+            if input("Save it in ~/.voice-editor/config.json for next time? [y/N] ").strip().lower() == "y":
+                save_config(cfg)
+    global LLM
+    if cfg.get("gemini_api_key"):
+        LLM = make_parser(cfg["gemini_api_key"], cfg.get("gemini_model", "gemini-3.5-flash-lite"))
+        print(f"Natural phrasing ON (Gemini {LLM.model}). Sends sentence + column/item names, never audio.")
+    else:
+        print("Natural phrasing OFF (set GEMINI_API_KEY to enable). Exact commands only.")
     print(HELP)
     show(engine)
     if a.mode == "text":
@@ -64,7 +97,6 @@ def main(argv=None):
                 break
         return
 
-    cfg = load_config()
     from .voice import Listener, WakeWord
     model = cfg.get("vosk_model_path")
     if not model or not Path(model).exists():
