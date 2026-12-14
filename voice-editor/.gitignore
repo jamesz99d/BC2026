@@ -1,0 +1,4 @@
+local.properties
+build/
+.gradle/
+app/src/main/assets/model-en-us/
