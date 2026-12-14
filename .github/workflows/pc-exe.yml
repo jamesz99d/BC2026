@@ -1,0 +1,34 @@
+name: Build PC prototype (.exe)
+
+on:
+  push:
+    paths: ["pc-prototype/**", ".github/workflows/pc-exe.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc-prototype
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r requirements.txt pytest pyinstaller
+      - name: Test
+        run: python -m pytest -q tests
+      # No keys are built in: the app asks for them at startup or reads ~/.voice-editor/config.json.
+      - name: Build exe
+        run: pyinstaller --onefile --console --name VoiceEditor --collect-all vosk --collect-all pvporcupine --hidden-import sounddevice run_voice_editor.py
+      - name: Bundle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item dist/VoiceEditor.exe, sample-inventory.csv, config.example.json, README.md out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoiceEditor-windows
+          path: pc-prototype/out/
