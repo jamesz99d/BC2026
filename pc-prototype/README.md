@@ -55,3 +55,10 @@ or put `gemini_api_key` in `~/.voice-editor/config.json`. Then phrases like "I t
 "we got 10 more tomatoes" work in every mode, including typed text mode. Exact commands still run offline first.
 **What is sent:** the sentence, column names and item names. Never audio or other cell values.
 The model's answer is checked against the real file; unclear requests change nothing.
+
+## Desktop UI
+`python -m voice_editor.gui [file.csv]` (or double-click `VoiceEditor.exe`) opens a simple window:
+Open CSV / Undo / History / Keys buttons, the table, the last result in large text, and a command box
+with **Send** and **🎤 Speak** (Speak needs `vosk_model_path` in config). The text-only CLI still works
+with `python -m voice_editor`.
+

@@ -48,6 +48,15 @@ class EditEngine:
     def versions(self) -> list[Path]:
         return sorted(self.history_dir.glob("*.csv"))
 
+    def restore(self, version: Path) -> EditResult:
+        """Bring back an earlier version; the current state is snapshotted first, so Undo reverses it."""
+        text = version.read_text(encoding="utf-8")
+        self._snapshot()
+        self._save(CsvDocument.parse(text))
+        r = EditResult(True, f"Restored {version.name}")
+        self.log.append(f"[restore] -> {r.message}")
+        return r
+
     def execute(self, cmd, spoken: str) -> EditResult:
         r = self._run(cmd)
         line = f'"{spoken}" -> {r.message}'
