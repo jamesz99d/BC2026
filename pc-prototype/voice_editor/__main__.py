@@ -54,7 +54,7 @@ def handle(engine, text) -> bool:
             try:
                 cmd = LLM.parse(text, engine.doc)
             except Exception as e:  # network down, bad key, quota...
-                print(f"  !! Online parser unavailable ({str(e)[:80]}). Nothing changed.")
+                print(f"  !! Online parser unavailable: {e}\n     Nothing changed. Exact commands still work offline.")
                 return True
         if cmd is None:
             print(f'  ? Not understood: "{text}" (nothing changed)')
@@ -82,7 +82,7 @@ def main(argv=None):
     global LLM
     if cfg.get("gemini_api_key"):
         LLM = GeminiParser(cfg["gemini_api_key"], cfg.get("gemini_model", "gemini-3.5-flash-lite"))
-        print("Natural phrasing ON (Gemini). Sends sentence + column/item names, never audio.")
+        print(f"Natural phrasing ON (Gemini {LLM.model}). Sends sentence + column/item names, never audio.")
     else:
         print("Natural phrasing OFF (set GEMINI_API_KEY to enable). Exact commands only.")
     print(HELP)

@@ -3,7 +3,7 @@ import json
 import unittest
 
 from voice_editor.csvdoc import CsvDocument
-from voice_editor.llm import GeminiParser, build_prompt, to_command
+from voice_editor.llm import GeminiParser, build_prompt, explain_error, to_command
 from voice_editor.parser import AddRow, Adjust, DeleteRow, SetValue, Undo
 
 DOC = CsvDocument.parse("item,quantity,unit\nbooks,20,pcs\ntomatoes,24,kg\n")
@@ -48,6 +48,17 @@ class GeminiParserTest(unittest.TestCase):
         p = build_prompt("3 books out", DOC)
         self.assertIn("books, tomatoes", p)
         self.assertIn("item, quantity, unit", p)
+
+
+    def test_quota_error_is_readable(self):
+        body = json.dumps({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+            "message": "Quota exceeded for metric: generate_content_free_tier_requests, limit: 0",
+            "details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "41s"}]}})
+        m = explain_error(429, body)
+        self.assertIn("limit: 0", m)
+        self.assertIn("Retry in 41s", m)
+        self.assertIn("aistudio.google.com/rate-limit", m)
+        self.assertIn("HTTP 500", explain_error(500, "not json"))
 
 
 if __name__ == "__main__":

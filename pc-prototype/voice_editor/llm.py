@@ -3,6 +3,7 @@
 What leaves the machine: the transcribed sentence, column names and item names. Never audio, never other cells.
 """
 import json
+import urllib.error
 import urllib.request
 from typing import Callable, Optional
 
@@ -47,10 +48,37 @@ Rules:
 Instruction: "{spoken}\""""
 
 
+class GeminiError(Exception):
+    """Gemini's own error, e.g. which quota was hit and when to retry."""
+
+
+def explain_error(status: int, raw: str) -> str:
+    """Turns Gemini's JSON error body into one readable line (quota name, limit, retry delay)."""
+    try:
+        err = json.loads(raw)["error"]
+    except (ValueError, KeyError, TypeError):
+        return f"HTTP {status}: {raw[:200]}"
+    msg = " ".join(str(err.get("message", "")).split())
+    retry = next((d.get("retryDelay") for d in err.get("details", []) if "retryDelay" in d), None)
+    hint = ""
+    if status == 429:
+        hint = (" (limit: 0 means this model has no free quota for your key; otherwise the free per-minute"
+                " or per-day quota is used up. Check aistudio.google.com/rate-limit)")
+    elif status in (401, 403):
+        hint = " (check the API key)"
+    elif status == 404:
+        hint = " (model name not available; set gemini_model in config)"
+    return f"HTTP {status} {err.get('status', '')}: {msg[:300]}" + (f" Retry in {retry}." if retry else "") + hint
+
+
 def _http_post(url: str, headers: dict, body: dict, timeout: float = 10) -> dict:
+    """One request, no automatic retries (so a quota problem can't snowball into more calls)."""
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read())
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raise GeminiError(explain_error(e.code, e.read().decode("utf-8", "replace"))) from None
 
 
 class GeminiParser:
